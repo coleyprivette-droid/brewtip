@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Export Inventory</title>
+</head>
+<body>
+<h1>Export Inventory</h1>
+<form method="POST">
+    <label>Start Date:</label>
+    <input type="date" name="start_date" required><br><br>
+    <label>End Date:</label>
+    <input type="date" name="end_date" required><br><br>
+    <label>File Type:</label>
+    <select name="file_type">
+        <option value="csv">CSV</option>
+        <option value="pdf">PDF</option>
+    </select><br><br>
+    <button type="submit">Export</button>
+</form>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Export Inventory</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; }
+        h1 { text-align: center; }
+        label { display: inline-block; width: 100px; margin-bottom: 10px; }
+        input, select { padding: 4px; margin-bottom: 10px; }
+        button { padding: 6px 12px; cursor: pointer; }
+        form { max-width: 400px; margin: 0 auto; }
+    </style>
+</head>
+<body>
+    <h1>Export Inventory</h1>
+    <form method="POST">
+        <div>
+            <label>Start Date:</label>
+            <input type="date" name="start_date" required>
+        </div>
+        <div>
+            <label>End Date:</label>
+            <input type="date" name="end_date" required>
+        </div>
+        <div>
+            <label>File Type:</label>
+            <select name="file_type" required>
+                <option value="csv">CSV</option>
+                <option value="pdf">PDF</option>
+            </select>
+        </div>
+        <button type="submit">Export</button>
+    </form>
+</body>
+</html>

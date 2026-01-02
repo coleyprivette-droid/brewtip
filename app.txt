@@ -1,0 +1,126 @@
+from flask import Flask, render_template, request, redirect, url_for, flash, send_file
+from flask_login import LoginManager, login_user, login_required, logout_user, current_user, UserMixin
+from datetime import date
+import io
+from users import get_user_info
+from ingredients import get_ingredients, add_ingredient, edit_ingredient
+from counts import submit_daily_count, get_inventory
+from fpdf import FPDF
+
+app = Flask(__name__)
+app.secret_key = "YOUR_SECRET_KEY"
+
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = "login"
+
+# ---------------- User Loader ----------------
+class User(UserMixin):
+    def __init__(self, user_dict):
+        self.id = user_dict['user_id']
+        self.name = user_dict['name']
+        self.role = user_dict['role']
+        self.company_id = user_dict['company_id']
+
+@login_manager.user_loader
+def load_user(user_id):
+    user_info = get_user_info(user_id)
+    if user_info:
+        return User(user_info)
+    return None
+
+# ---------------- Routes ----------------
+@app.route("/", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        user_id = int(request.form.get("user_id"))
+        user_info = get_user_info(user_id)
+        if user_info:
+            user = User(user_info)
+            login_user(user)
+            return redirect(url_for("dashboard"))
+        flash("Invalid user ID")
+    return render_template("login.html")
+
+@app.route("/dashboard", methods=["GET", "POST"])
+@login_required
+def dashboard():
+    ingredients = get_ingredients(current_user.company_id if current_user.role != "admin" else None)
+    if request.method == "POST":
+        # Handle daily inventory submission
+        for ing in ingredients:
+            qty = request.form.get(f"qty_{ing['ingredient_id']}")
+            if qty:
+                submit_daily_count(ing['ingredient_id'], float(qty), current_user.id, date.today())
+        flash("Daily counts submitted!")
+        return redirect(url_for("dashboard"))
+    return render_template("dashboard.html", ingredients=ingredients)
+
+@app.route("/manage_ingredients", methods=["GET", "POST"])
+@login_required
+def manage_ingredients():
+    if current_user.role not in ["manager", "admin"]:
+        flash("Access denied")
+        return redirect(url_for("dashboard"))
+
+    ingredients = get_ingredients(current_user.company_id if current_user.role != "admin" else None)
+
+    if request.method == "POST":
+        # Add new ingredient
+        name = request.form.get("name")
+        unit = request.form.get("unit")
+        company_id = current_user.company_id if current_user.role != "admin" else int(request.form.get("company_id"))
+        if name and unit:
+            add_ingredient(name, unit, company_id)
+            flash(f"Ingredient {name} added!")
+            return redirect(url_for("manage_ingredients"))
+    return render_template("manage_ingredients.html", ingredients=ingredients, user=current_user)
+
+@app.route("/export", methods=["GET", "POST"])
+@login_required
+def export():
+    if request.method == "POST":
+        start_date = request.form.get("start_date")
+        end_date = request.form.get("end_date")
+        df = get_inventory(current_user.company_id if current_user.role != "admin" else None, start_date, end_date)
+        if df.empty:
+            flash("No records found for this date range")
+            return redirect(url_for("export"))
+
+        # Generate PDF in memory
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", "B", 16)
+        pdf.cell(0, 10, f"Inventory Report: {start_date} to {end_date}", ln=True, align="C")
+        pdf.ln(10)
+        pdf.set_font("Arial", "", 12)
+
+        col_width = pdf.w / 4.5
+        pdf.cell(col_width, 10, "Ingredient", border=1)
+        pdf.cell(col_width, 10, "Quantity", border=1)
+        pdf.cell(col_width, 10, "Date", border=1)
+        pdf.cell(col_width, 10, "Counted By", border=1)
+        pdf.ln()
+
+        for idx, row in df.iterrows():
+            qty = row['counted_quantity']
+            display_qty = int(qty) if float(qty).is_integer() else qty
+            pdf.cell(col_width, 10, str(row['ingredient']), border=1)
+            pdf.cell(col_width, 10, str(display_qty), border=1)
+            pdf.cell(col_width, 10, str(row['count_date']), border=1)
+            pdf.cell(col_width, 10, str(row['counted_by']), border=1)
+            pdf.ln()
+
+        pdf_bytes = pdf.output(dest='S').encode('latin1')
+        return send_file(io.BytesIO(pdf_bytes), download_name=f"inventory_{start_date}_to_{end_date}.pdf", as_attachment=True, mimetype="application/pdf")
+
+    return render_template("export.html")
+
+@app.route("/logout")
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for("login"))
+
+if __name__ == "__main__":
+    app.run(debug=True)

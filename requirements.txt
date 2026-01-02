@@ -1,0 +1,6 @@
+flask
+flask-login
+fpdf2
+pandas
+mysql-connector-python
+gunicorn
